@@ -20,3 +20,9 @@ export function inicioDelDia(fecha: Date): Date {
     const dia = new Date(fecha.getTime() - DESFASE_MS).toISOString().slice(0, 10);
     return leerFecha(dia);
 }
+
+/** Primer día del mes (en Argentina) en que cae la fecha. */
+export function inicioDelMes(fecha: Date): Date {
+    const mes = new Date(fecha.getTime() - DESFASE_MS).toISOString().slice(0, 7);
+    return leerFecha(`${mes}-01`);
+}

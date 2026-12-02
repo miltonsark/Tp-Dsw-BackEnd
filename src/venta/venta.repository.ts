@@ -134,6 +134,21 @@ export class VentaRepository extends BaseRepository<Venta> {
         return items.map((item) => item.venta._id);
     }
 
+    /**
+     * Cantidad e importe total de las ventas que cumplen el filtro, calculados en la base
+     * (una agregación que suma cantidad × precio de los ítems), sin traer las ventas.
+     * El filtro usa los nombres de campo de la base (vendedorId, fechaDeVenta).
+     */
+    public async totales(filtro: Record<string, unknown>): Promise<{ cantidad: number; importe: number }> {
+        const [resultado] = await (this.em as any).aggregate(Venta, [
+            { $match: filtro },
+            { $lookup: { from: 'items_venta', localField: '_id', foreignField: 'ventaId', as: 'items' } },
+            { $project: { importe: { $sum: { $map: { input: '$items', in: { $multiply: ['$$this.cantidad', '$$this.precioUnitario'] } } } } } },
+            { $group: { _id: null, cantidad: { $sum: 1 }, importe: { $sum: '$importe' } } },
+        ]);
+        return { cantidad: resultado?.cantidad ?? 0, importe: resultado?.importe ?? 0 };
+    }
+
     public async hasProducto(productoId: ObjectId): Promise<boolean> {
         return (await this.em.count(ItemVenta, { producto: productoId })) > 0;
     }

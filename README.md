@@ -209,6 +209,7 @@ GET /clientes?pagina=2&porPagina=10&busqueda=juan perez
 ### Ventas
 
 - `GET /ventas` - Listar ventas, de la más nueva a la más vieja. Filtros: `estado`, `clienteId`, `vendedorId` y rango de fecha del pedido `desde` / `hasta` (AAAA-MM-DD, ambos días incluidos)
+- `GET /ventas/resumen` - **Indicadores del panel** (admin y vendedor), calculados en la base sin traer las ventas: `{ pendientes, ventas, vendido, desde, hasta }`. `pendientes` cuenta todos los pedidos pendientes; `ventas` y `vendido` (importe) cuentan las concretadas o facturadas con fecha de venta en el período, por defecto desde el 1 del mes hasta hoy (se puede pedir otro con `desde` / `hasta`). Un vendedor recibe solo las suyas
 - `GET /ventas/:id` - Detalle completo (cliente con localidad, vendedor, productos y servicios)
 - `POST /ventas` - Crear venta (siempre nace `pendiente`)
 - `PUT/PATCH /ventas/:id` - Actualizar venta (cliente, productos y servicios solo mientras está pendiente)

@@ -229,4 +229,10 @@ describe('Fechas de calendario', () => {
         // 20/11 a las 23:30 en Argentina sigue siendo el día 20
         expect(inicioDelDia(new Date('2026-11-21T02:30:00Z')).toISOString()).toBe('2026-11-20T03:00:00.000Z');
     });
+
+    it('el inicio del mes también es en Argentina: el 1/12 a las 0:30 UTC todavía es noviembre', async () => {
+        const { inicioDelMes } = await import('../../shared/utils/fechas.js');
+        expect(inicioDelMes(new Date('2026-12-01T00:30:00Z')).toISOString()).toBe('2026-11-01T03:00:00.000Z');
+        expect(inicioDelMes(new Date('2026-12-15T12:00:00Z')).toISOString()).toBe('2026-12-01T03:00:00.000Z');
+    });
 });

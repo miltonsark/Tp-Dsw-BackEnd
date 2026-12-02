@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { findAll, findOne, add, update, remove, concretar, cancelar } from './venta.controller.js';
+import { findAll, findOne, add, update, remove, concretar, cancelar, resumen } from './venta.controller.js';
 import { protectRoute, requireRole } from '../middleware/roleAuth.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
 import { cancelarVentaSchema, concretarVentaSchema, createVentaSchema, updateVentaSchema } from '../validators/venta.validator.js';
@@ -14,6 +14,8 @@ const validarCambios = validateBody(updateVentaSchema);
 // Vendedores y admin gestionan todas las ventas. El cliente ve solo las suyas y puede
 // generar un pedido propio (el servicio fuerza su clienteId y el estado "pendiente").
 ventaRouter.get('/', protectRoute, requireRole('admin', 'vendedor', 'cliente'), asyncHandler(findAll));
+// Indicadores del panel del personal (antes de /:id para que "resumen" no se tome como un id)
+ventaRouter.get('/resumen', protectRoute, requireRole('admin', 'vendedor'), asyncHandler(resumen));
 ventaRouter.get('/:id', protectRoute, requireRole('admin', 'vendedor', 'cliente'), asyncHandler(findOne));
 ventaRouter.post('/', protectRoute, requireRole('admin', 'vendedor', 'cliente'), validarAlta, asyncHandler(add));
 ventaRouter.put('/:id', protectRoute, requireRole('admin', 'vendedor'), validarCambios, asyncHandler(update));

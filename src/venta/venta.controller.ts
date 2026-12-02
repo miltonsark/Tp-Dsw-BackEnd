@@ -19,6 +19,12 @@ export async function findAll(req: Request, res: Response) {
     res.json(paginacion ? await service.findPage(filtros, paginacion, req.user) : { data: await service.findAll(filtros, req.user) });
 }
 
+/** Indicadores del panel: pedidos pendientes y ventas del período (por defecto, el mes actual). */
+export async function resumen(req: Request, res: Response) {
+    const filtros = { desde: queryString(req, 'desde'), hasta: queryString(req, 'hasta') };
+    res.json({ data: await service.resumen(filtros, req.user) });
+}
+
 export async function findOne(req: Request, res: Response) {
     res.json({ data: await service.findOne(req.params.id, req.user) });
 }

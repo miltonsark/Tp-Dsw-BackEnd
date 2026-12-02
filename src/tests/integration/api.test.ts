@@ -1053,3 +1053,53 @@ describe('API - paginación y búsqueda en el servidor', () => {
         expect(porRol.body.data.every((u: any) => u.rol === 'admin')).toBe(true);
     });
 });
+
+describe('API - resumen de ventas para el panel', () => {
+    let tokenRita = '';
+    let tokenCli = '';
+    const resumen = async (token: string, query = '') => request(app).get(`/ventas/resumen${query}`).set(auth(token));
+
+    beforeAll(async () => {
+        const vendedor = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
+            nombre: 'Rita', apellido: 'Resumen', mail: 'rita@mail.com', dni: '37000001', telefono: '3415558001',
+        })).body.data.id;
+        const clienteId = (await request(app).post('/clientes').send({
+            nombre: 'Ciro', apellido: 'Resumen', dni: '37000002', mail: 'ciro@mail.com', telefono: '3415558002', direccion: 'Calle 5',
+        })).body.data.id;
+        await request(app).post('/usuarios').set(auth(tokenAdmin)).send({ usuario: 'rita', contraseña: 'rita1234', rol: 'vendedor', vendedorId: vendedor });
+        await request(app).post('/usuarios').set(auth(tokenAdmin)).send({ usuario: 'ciro', contraseña: 'ciro1234', rol: 'cliente', clienteId });
+        tokenRita = (await request(app).post('/usuarios/login').send({ usuario: 'rita', contraseña: 'rita1234' })).body.token;
+        tokenCli = (await request(app).post('/usuarios/login').send({ usuario: 'ciro', contraseña: 'ciro1234' })).body.token;
+    });
+
+    it('calcula pendientes, ventas y vendido en la base; el vendedor ve solo las suyas', async () => {
+        const antes = (await resumen(tokenAdmin)).body.data;
+        const producto = (await request(app).post('/productos').set(auth(tokenAdmin))
+            .send({ nombre: 'Molino', descripcion: 'd', importe_compra: 1, importe_venta: 1000, stock: 10 })).body.data.id;
+        const pedir = async (cantidad: number) => (await request(app).post('/ventas').set(auth(tokenCli))
+            .send({ items: [{ productoId: producto, cantidad }] })).body.data.id as string;
+
+        const [a, b] = [await pedir(2), await pedir(3)];
+        await pedir(1); // queda pendiente
+        await request(app).post(`/ventas/${a}/concretar`).set(auth(tokenRita)).send({ notificarCliente: false });
+        await request(app).post(`/ventas/${b}/concretar`).set(auth(tokenRita)).send({ notificarCliente: false });
+        await request(app).post(`/ventas/${b}/cancelar`).set(auth(tokenRita)).send({ notificarCliente: false });
+
+        const deRita = await resumen(tokenRita);
+        expect(deRita.status).toBe(200);
+        expect(deRita.body.data).toMatchObject({ ventas: 1, vendido: 2000 });
+
+        const total = (await resumen(tokenAdmin)).body.data;
+        expect(total.pendientes - antes.pendientes).toBe(1);
+        expect(total.ventas - antes.ventas).toBe(1);
+        expect(total.vendido - antes.vendido).toBe(2000);
+    });
+
+    it('acepta un período y lo valida; el cliente no tiene acceso', async () => {
+        const futuro = await resumen(tokenRita, '?desde=2099-01-01&hasta=2099-01-31');
+        expect(futuro.body.data).toMatchObject({ ventas: 0, vendido: 0 });
+        expect((await resumen(tokenRita, '?desde=2026-02-10&hasta=2026-02-01')).status).toBe(400);
+        expect((await resumen(tokenRita, '?desde=ayer')).status).toBe(400);
+        expect((await resumen(tokenCli)).status).toBe(403);
+    });
+});

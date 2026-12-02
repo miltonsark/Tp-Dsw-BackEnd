@@ -10,7 +10,7 @@ import { descontoStock, motivoRechazo, puedePasar, type EstadoVenta } from './ve
 import type { Venta } from './venta.entity.js';
 import type { AuthUser } from '../middleware/roleAuth.middleware.js';
 import { parseId, toObjectId } from '../shared/utils/object-id.js';
-import { UN_DIA_MS, inicioDelDia, leerFecha } from '../shared/utils/fechas.js';
+import { UN_DIA_MS, inicioDelDia, inicioDelMes, leerFecha } from '../shared/utils/fechas.js';
 import { NOTIFICACION_OMITIDA, VentaNotificador, type Notificacion } from './venta.notificador.js';
 import { armarPagina, condicionDeBusqueda, conBusqueda, type Paginacion } from '../shared/utils/paginacion.js';
 
@@ -99,6 +99,42 @@ export class VentaService {
             return alternativas;
         });
         return conBusqueda(query, condicion);
+    }
+
+    /**
+     * Indicadores del panel del personal, calculados en la base en vez de traer todas las ventas:
+     * - pendientes: pedidos que esperan ser concretados (todos);
+     * - ventas y vendido: concretadas o facturadas con fecha de venta en el período
+     *   (por defecto, desde el 1 del mes hasta hoy). Un vendedor ve solo las suyas.
+     */
+    async resumen(filtros: { desde?: string; hasta?: string } = {}, actor?: Actor) {
+        const hoy = new Date();
+        const desde = filtros.desde ? this.fecha(filtros.desde, 'desde') : inicioDelMes(hoy);
+        // "hasta" incluye todo ese día: el límite es el inicio del día siguiente
+        const hasta = new Date((filtros.hasta ? this.fecha(filtros.hasta, 'hasta') : inicioDelDia(hoy)).getTime() + UN_DIA_MS);
+        if (desde >= hasta) throw new BadRequestError('La fecha "desde" no puede ser posterior a "hasta"');
+
+        const delPeriodo: Record<string, unknown> = {
+            estado: { $in: ['concretada', 'facturada'] },
+            fechaDeVenta: { $gte: desde, $lt: hasta },
+        };
+        if (actor?.rol === 'vendedor') {
+            const vendedorId = toObjectId(actor.vendedorId);
+            if (!vendedorId) throw new ForbiddenError('Tu usuario no tiene una ficha de vendedor asociada');
+            delPeriodo.vendedorId = vendedorId;
+        }
+
+        const [pendientes, { cantidad, importe }] = await Promise.all([
+            this.repository.count({ estado: 'pendiente' }),
+            this.repository.totales(delPeriodo),
+        ]);
+        return {
+            pendientes,
+            ventas: cantidad,
+            vendido: importe,
+            desde: desde.toISOString(),
+            hasta: new Date(hasta.getTime() - 1).toISOString(),
+        };
     }
 
     async findAll(filtros: VentaFiltros = {}, actor?: Actor) {
