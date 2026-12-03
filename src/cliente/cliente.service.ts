@@ -1,3 +1,4 @@
+import type { ObjectId } from 'mongodb';
 import { ClienteRepository } from './cliente.repository.js';
 import { LocalidadRepository } from '../localidad/localidad.repository.js';
 import { VentaRepository } from '../venta/venta.repository.js';
@@ -52,12 +53,15 @@ export class ClienteService {
 
     async create(input: Record<string, unknown>) {
         // input ya validado por createClienteSchema (validate.middleware)
+        await this.verificarDniLibre(input.dni);
         const data = await this.resolverLocalidad({ ...input, razon_social: input.razon_social || '' });
         return this.repository.add(data);
     }
 
     async update(id: string, input: Record<string, unknown>) {
-        const cliente = await this.repository.update(parseId(id), await this.resolverLocalidad(input));
+        const clienteId = parseId(id);
+        await this.verificarDniLibre(input.dni, clienteId);
+        const cliente = await this.repository.update(clienteId, await this.resolverLocalidad(input));
         if (!cliente) throw new NotFoundError('cliente no encontrado');
         return cliente;
     }
@@ -74,6 +78,18 @@ export class ClienteService {
         if (!cliente) throw new NotFoundError('cliente no encontrado');
         // Sin ficha, su usuario ya no puede entrar
         await this.usuarioRepository.desactivarYDesvincular('cliente', clienteId);
+    }
+
+    /**
+     * Un DNI pertenece a un solo cliente. `propioId` es el cliente que se está editando:
+     * puede conservar su DNI. (El índice único de la base cubre las altas simultáneas.)
+     */
+    private async verificarDniLibre(dni: unknown, propioId?: ObjectId) {
+        if (typeof dni !== 'string') return;
+        const existente = await this.repository.findByDni(dni);
+        if (existente && !(propioId && existente._id.equals(propioId))) {
+            throw new ConflictError('Ya existe un cliente con ese DNI');
+        }
     }
 
     /** Convierte localidadId en la referencia a Localidad (null la quita). */
