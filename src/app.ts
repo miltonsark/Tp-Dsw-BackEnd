@@ -33,7 +33,12 @@ export function createApp(orm: MikroORM) {
 
   app.use(express.json());
 
-  // Servir archivos estáticos (imágenes subidas)
+  // Servir archivos estáticos (imágenes subidas). nosniff: el navegador respeta el tipo con que se sirve
+  // el archivo y no intenta adivinar que es otra cosa (por ejemplo un script)
+  app.use('/uploads', (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
   app.use(express.static('public'));
 
   // Un EntityManager por request (identity map aislado)
