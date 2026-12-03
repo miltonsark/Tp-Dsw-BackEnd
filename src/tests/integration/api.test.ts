@@ -259,6 +259,62 @@ describe('API - permisos por rol y por propietario', () => {
     });
 });
 
+describe('API - lectura de perfiles de vendedores y operarios', () => {
+    const ids: Record<string, string> = {};
+    const tokens: Record<string, string> = {};
+
+    beforeAll(async () => {
+        const persona = (dni: string, nombre: string) => ({
+            nombre, apellido: 'Perfil', dni, mail: `${nombre}@mail.com`, telefono: '3415550100',
+        });
+        ids.ventaA = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send(persona('36000001', 'ventaA'))).body.data.id;
+        ids.ventaB = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send(persona('36000002', 'ventaB'))).body.data.id;
+        ids.operaA = (await request(app).post('/operarios').set(auth(tokenAdmin)).send(persona('36000003', 'operaA'))).body.data.id;
+        ids.operaB = (await request(app).post('/operarios').set(auth(tokenAdmin)).send(persona('36000004', 'operaB'))).body.data.id;
+
+        const cuentas = [
+            { usuario: 'perfil_vendedor', rol: 'vendedor', vendedorId: ids.ventaA },
+            { usuario: 'perfil_operario', rol: 'operario', operarioId: ids.operaA },
+        ];
+        for (const cuenta of cuentas) {
+            await request(app).post('/usuarios').set(auth(tokenAdmin)).send({ ...cuenta, contraseña: 'perfil123' });
+            tokens[cuenta.rol] = (await request(app).post('/usuarios/login').send({ usuario: cuenta.usuario, contraseña: 'perfil123' })).body.token;
+        }
+    });
+
+    it('un vendedor ve su propia ficha pero no la de otro vendedor', async () => {
+        expect((await request(app).get(`/vendedores/${ids.ventaA}`).set(auth(tokens.vendedor))).status).toBe(200);
+        expect((await request(app).get(`/vendedores/${ids.ventaB}`).set(auth(tokens.vendedor))).status).toBe(403);
+    });
+
+    it('un vendedor no puede listar a los demás vendedores', async () => {
+        expect((await request(app).get('/vendedores').set(auth(tokens.vendedor))).status).toBe(403);
+    });
+
+    it('el admin ve el listado y la ficha de cualquier vendedor', async () => {
+        expect((await request(app).get('/vendedores').set(auth(tokenAdmin))).status).toBe(200);
+        expect((await request(app).get(`/vendedores/${ids.ventaA}`).set(auth(tokenAdmin))).status).toBe(200);
+        expect((await request(app).get(`/vendedores/${ids.ventaB}`).set(auth(tokenAdmin))).status).toBe(200);
+    });
+
+    it('un operario ve su propia ficha pero no la de otro operario', async () => {
+        expect((await request(app).get(`/operarios/${ids.operaA}`).set(auth(tokens.operario))).status).toBe(200);
+        expect((await request(app).get(`/operarios/${ids.operaB}`).set(auth(tokens.operario))).status).toBe(403);
+    });
+
+    it('el listado de operarios sigue disponible para el vendedor y el operario, y la ficha de cualquiera para el vendedor y el admin', async () => {
+        expect((await request(app).get('/operarios').set(auth(tokens.vendedor))).status).toBe(200);
+        expect((await request(app).get('/operarios').set(auth(tokens.operario))).status).toBe(200);
+        expect((await request(app).get(`/operarios/${ids.operaB}`).set(auth(tokens.vendedor))).status).toBe(200);
+        expect((await request(app).get(`/operarios/${ids.operaB}`).set(auth(tokenAdmin))).status).toBe(200);
+    });
+
+    it('un cliente no accede a vendedores ni operarios', async () => {
+        expect((await request(app).get(`/vendedores/${ids.ventaA}`).set(auth(tokenCliente))).status).toBe(403);
+        expect((await request(app).get(`/operarios/${ids.operaA}`).set(auth(tokenCliente))).status).toBe(403);
+    });
+});
+
 describe('API - CUU Concretar Venta', () => {
     const ids: Record<string, string> = {};
     let tokenVendedor = '';

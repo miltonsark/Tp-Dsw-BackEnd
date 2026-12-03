@@ -334,8 +334,8 @@ Todas las rutas (salvo el login y el alta de cliente) requieren el header `Autho
 | Productos | ABM | ver | ver | ver |
 | Servicios | ABM | ver | crear y editar | ver |
 | Clientes | ABM | ver, crear y editar | ver | ver y editar el propio |
-| Vendedores | ABM | ver; editar el propio | — | — |
-| Operarios | ABM | ver | ver; editar el propio | — |
+| Vendedores | ABM (único que ve el listado) | ver y editar solo el propio | — | — |
+| Operarios | ABM | ver | ver el listado; ver y editar solo el propio | — |
 | Solicitudes de servicio | ver todas, aceptar, finalizar y cancelar | — | ver las de sus servicios y las sin responsable; aceptar, finalizar y cancelar | ver las propias; pedir un servicio y cancelar uno propio pendiente |
 | Ventas | ABM, concretar, cancelar y facturar | ver, crear, editar, concretar, cancelar y facturar | — | ver las propias; crear y cancelar un pedido propio pendiente |
 | Facturas | ver todas | ver todas | — | ver las propias |
