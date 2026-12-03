@@ -12,9 +12,9 @@ const validarCambios = validateBody(updateOperarioSchema);
 
 const propio = soloPropio('operario', 'operarioId');
 
-// El admin gestiona operarios; el vendedor los consulta; cada operario edita solo su perfil
+// El admin gestiona operarios; el vendedor los consulta; cada operario ve y edita solo su propio perfil
 operarioRouter.get('/', protectRoute, requireRole('admin', 'vendedor', 'operario'), asyncHandler(findAll));
-operarioRouter.get('/:id', protectRoute, requireRole('admin', 'vendedor', 'operario'), asyncHandler(findOne));
+operarioRouter.get('/:id', protectRoute, requireRole('admin', 'vendedor', 'operario'), propio, asyncHandler(findOne));
 operarioRouter.post('/', protectRoute, requireRole('admin'), validarAlta, asyncHandler(add));
 operarioRouter.put('/:id', protectRoute, requireRole('admin', 'operario'), propio, validarCambios, asyncHandler(update));
 operarioRouter.patch('/:id', protectRoute, requireRole('admin', 'operario'), propio, validarCambios, asyncHandler(update));

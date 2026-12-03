@@ -12,9 +12,10 @@ const validarCambios = validateBody(updateVendedorSchema);
 
 const propio = soloPropio('vendedor', 'vendedorId');
 
-// El admin gestiona vendedores; cada vendedor puede ver la lista y editar solo su perfil
-vendedorRouter.get('/', protectRoute, requireRole('admin', 'vendedor'), asyncHandler(findAll));
-vendedorRouter.get('/:id', protectRoute, requireRole('admin', 'vendedor'), asyncHandler(findOne));
+// El admin gestiona vendedores y es el único que ve la lista. Cada vendedor ve y edita solo su propio perfil:
+// lectura, edición y listado son consistentes (un vendedor no accede a los datos de otro)
+vendedorRouter.get('/', protectRoute, requireRole('admin'), asyncHandler(findAll));
+vendedorRouter.get('/:id', protectRoute, requireRole('admin', 'vendedor'), propio, asyncHandler(findOne));
 vendedorRouter.post('/', protectRoute, requireRole('admin'), validarAlta, asyncHandler(add));
 vendedorRouter.put('/:id', protectRoute, requireRole('admin', 'vendedor'), propio, validarCambios, asyncHandler(update));
 vendedorRouter.patch('/:id', protectRoute, requireRole('admin', 'vendedor'), propio, validarCambios, asyncHandler(update));
