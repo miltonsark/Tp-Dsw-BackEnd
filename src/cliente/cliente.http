@@ -5,8 +5,9 @@ GET http://localhost:3000/clientes/
 ### Obtener un cliente
 GET http://localhost:3000/clientes/672daac323a2c9f8e48eabc3
 
-### Crear un nuevo cliente
+### Crear un nuevo cliente (solo admin o vendedor: requiere el token del login)
 POST http://localhost:3000/clientes
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {

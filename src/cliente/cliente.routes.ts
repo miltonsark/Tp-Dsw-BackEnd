@@ -12,8 +12,8 @@ const validarCambios = validateBody(updateClienteSchema);
 
 const propio = soloPropio('cliente', 'clienteId');
 
-// Alta pública (registro de datos del cliente)
-clienteRouter.post('/', validarAlta, asyncHandler(add));
+// Alta: solo el personal comercial. Las cuentas y fichas de clientes las carga el admin o un vendedor
+clienteRouter.post('/', protectRoute, requireRole('admin', 'vendedor'), validarAlta, asyncHandler(add));
 
 // Listado: personal de la empresa. El cliente solo accede a su propia ficha
 clienteRouter.get('/', protectRoute, requireRole('admin', 'vendedor', 'operario'), asyncHandler(findAll));

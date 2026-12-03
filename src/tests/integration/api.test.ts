@@ -120,7 +120,7 @@ describe('API - flujo de una venta', () => {
         expect(localidad.status).toBe(201);
         ids.localidad = localidad.body.data.id;
 
-        const nuevoCliente = await request(app).post('/clientes').send({
+        const nuevoCliente = await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Juan', apellido: 'Pérez', dni: '30.111.222', mail: 'juan@mail.com',
             telefono: '3415551111', direccion: 'San Martín 100', localidadId: ids.localidad,
         });
@@ -200,7 +200,7 @@ describe('API - permisos por rol y por propietario', () => {
     let tokenJuan = '';
 
     beforeAll(async () => {
-        const nuevo = (dni: string, nombre: string) => request(app).post('/clientes').send({
+        const nuevo = (dni: string, nombre: string) => request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre, apellido: 'Test', dni, mail: `${nombre}@mail.com`, telefono: '3415550000', direccion: 'Calle 1',
         });
         ids.juan = (await nuevo('31000001', 'juan')).body.data.id;
@@ -315,6 +315,69 @@ describe('API - lectura de perfiles de vendedores y operarios', () => {
     });
 });
 
+describe('API - alta de clientes protegida y DNI único', () => {
+    const ids: Record<string, string> = {};
+    let tokenVendedor = '';
+    const datos = (dni: string, extra: Record<string, unknown> = {}) => ({
+        nombre: 'Alta', apellido: `Cliente ${dni}`, dni, mail: `alta${dni}@mail.com`, telefono: '3415550200', direccion: 'Calle 3', ...extra,
+    });
+
+    beforeAll(async () => {
+        const vendedor = await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
+            nombre: 'Alta', apellido: 'Vendedor', mail: 'altaven@mail.com', dni: '38000099', telefono: '3415550299',
+        });
+        await request(app).post('/usuarios').set(auth(tokenAdmin))
+            .send({ usuario: 'alta_vendedor', contraseña: 'alta123', rol: 'vendedor', vendedorId: vendedor.body.data.id });
+        tokenVendedor = (await request(app).post('/usuarios/login').send({ usuario: 'alta_vendedor', contraseña: 'alta123' })).body.token;
+    });
+
+    it('sin sesión no se puede dar de alta un cliente (401)', async () => {
+        const res = await request(app).post('/clientes').send(datos('38000001'));
+        expect(res.status).toBe(401);
+    });
+
+    it('un cliente tampoco puede dar de alta a otro (403)', async () => {
+        const res = await request(app).post('/clientes').set(auth(tokenCliente)).send(datos('38000002'));
+        expect(res.status).toBe(403);
+    });
+
+    it('el admin y el vendedor dan de alta clientes (201)', async () => {
+        const delAdmin = await request(app).post('/clientes').set(auth(tokenAdmin)).send(datos('38000003'));
+        const delVendedor = await request(app).post('/clientes').set(auth(tokenVendedor)).send(datos('38000004'));
+        expect(delAdmin.status).toBe(201);
+        expect(delVendedor.status).toBe(201);
+        ids.uno = delAdmin.body.data.id;
+        ids.dos = delVendedor.body.data.id;
+    });
+
+    it('un DNI repetido responde 409, también si viene con puntos', async () => {
+        const igual = await request(app).post('/clientes').set(auth(tokenAdmin)).send(datos('38000003', { mail: 'otro@mail.com' }));
+        expect(igual.status).toBe(409);
+        expect(igual.body.message).toBe('Ya existe un cliente con ese DNI');
+
+        const conPuntos = await request(app).post('/clientes').set(auth(tokenAdmin)).send(datos('38.000.003', { mail: 'otro2@mail.com' }));
+        expect(conPuntos.status).toBe(409);
+    });
+
+    it('al editar, no se puede tomar el DNI de otro cliente, pero sí conservar el propio', async () => {
+        const deOtro = await request(app).patch(`/clientes/${ids.dos}`).set(auth(tokenAdmin)).send({ dni: '38000003' });
+        expect(deOtro.status).toBe(409);
+        expect(deOtro.body.message).toBe('Ya existe un cliente con ese DNI');
+
+        const propio = await request(app).patch(`/clientes/${ids.dos}`).set(auth(tokenAdmin)).send({ dni: '38000004', telefono: '3415550201' });
+        expect(propio.status).toBe(200);
+
+        const nuevo = await request(app).patch(`/clientes/${ids.dos}`).set(auth(tokenAdmin)).send({ dni: '38000005' });
+        expect(nuevo.status).toBe(200);
+        expect(nuevo.body.data.dni).toBe('38000005');
+    });
+
+    it('el listado y el detalle siguen funcionando para el personal', async () => {
+        expect((await request(app).get('/clientes').set(auth(tokenVendedor))).status).toBe(200);
+        expect((await request(app).get(`/clientes/${ids.uno}`).set(auth(tokenVendedor))).status).toBe(200);
+    });
+});
+
 describe('API - CUU Concretar Venta', () => {
     const ids: Record<string, string> = {};
     let tokenVendedor = '';
@@ -325,7 +388,7 @@ describe('API - CUU Concretar Venta', () => {
         ids.vendedor = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
             nombre: 'Laura', apellido: 'Martínez', mail: 'laura@mail.com', dni: '29111222', telefono: '3415553333',
         })).body.data.id;
-        ids.pedro = (await request(app).post('/clientes').send({
+        ids.pedro = (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Pedro', apellido: 'Sosa', dni: '32111222', mail: 'pedro@mail.com', telefono: '3415554444', direccion: 'Ruta 9',
         })).body.data.id;
         ids.producto = (await request(app).post('/productos').set(auth(tokenAdmin))
@@ -483,7 +546,7 @@ describe('API - CUU Solicitar Servicio', () => {
     let tokenOtroOp = '';
 
     beforeAll(async () => {
-        const crearCliente = (dni: string, nombre: string) => request(app).post('/clientes').send({
+        const crearCliente = (dni: string, nombre: string) => request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre, apellido: 'Solic', dni, mail: `${nombre}@mail.com`, telefono: '3415550000', direccion: 'Calle 1',
         });
         const crearOperario = (dni: string, nombre: string) => request(app).post('/operarios').set(auth(tokenAdmin)).send({
@@ -587,7 +650,7 @@ describe('API - ABM de Usuarios', () => {
         tokenAdminUsuarios = sesion.body.token;
         ids.admin = sesion.body.data.usuarioId;
 
-        const cliente = await request(app).post('/clientes').send({
+        const cliente = await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Abm', apellido: 'Cliente', dni: '35000001', mail: 'abmcli@mail.com', telefono: '3415550001', direccion: 'Calle 1',
         });
         ids.cliente = cliente.body.data.id;
@@ -631,7 +694,7 @@ describe('API - ABM de Usuarios', () => {
 
     it('varios usuarios sin algún perfil no chocan entre sí, pero un perfil no se repite', async () => {
         // Antes los índices únicos contaban los perfiles vacíos (null) y el segundo alta daba 409
-        const nuevoCliente = async (dni: string) => (await request(app).post('/clientes').send({
+        const nuevoCliente = async (dni: string) => (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Varios', apellido: `Cliente ${dni}`, dni, mail: `c${dni}@mail.com`, telefono: '3415550010', direccion: 'Calle 2',
         })).body.data.id as string;
         const [uno, dos] = [await nuevoCliente('35000011'), await nuevoCliente('35000012')];
@@ -715,8 +778,8 @@ describe('API - ABM de Usuarios', () => {
     });
 
     it('si le cambian el rol, el token viejo deja de servir y tiene que volver a entrar', async () => {
-        const clienteId = (await request(app).post('/clientes').send({
-            nombre: 'Cambio', apellido: 'Rol', dni: '35000011', mail: 'cambio@mail.com', telefono: '3415550011', direccion: 'Calle 2',
+        const clienteId = (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
+            nombre: 'Cambio', apellido: 'Rol', dni: '35000014', mail: 'cambio@mail.com', telefono: '3415550011', direccion: 'Calle 2',
         })).body.data.id;
         const operarioId = (await request(app).post('/operarios').set(auth(tokenAdmin)).send({
             nombre: 'Cambio', apellido: 'Operario', mail: 'cambioop@mail.com', dni: '35000012', telefono: '3415550012',
@@ -824,7 +887,7 @@ describe('API - CUU Realizar facturación', () => {
         ids.vendedor = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
             nombre: 'Marta', apellido: 'Ríos', mail: 'marta@mail.com', dni: '27111222', telefono: '3415556666',
         })).body.data.id;
-        const nuevoCliente = (nombre: string, dni: string) => request(app).post('/clientes').send({
+        const nuevoCliente = (nombre: string, dni: string) => request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre, apellido: 'Facturado', dni, mail: `${nombre}@mail.com`, telefono: '3415557777', direccion: 'Calle 2', razon_social: `${nombre} SA`,
         });
         ids.cliente = (await nuevoCliente('Lucas', '33111222')).body.data.id;
@@ -979,7 +1042,7 @@ describe('API - paginación y búsqueda en el servidor', () => {
                 .send({ nombre, descripcion: 'para paginar', importe_compra: 1, importe_venta: 100 * i, stock: 50 });
             ids[nombre] = res.body.data.id;
         }
-        ids.cliente = (await request(app).post('/clientes').send({
+        ids.cliente = (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Martín', apellido: 'Pérez Zubiría', dni: '36000001', mail: 'martin@mail.com', telefono: '3415557001', direccion: 'Calle 9',
         })).body.data.id;
         ids.vendedor = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
@@ -1045,7 +1108,7 @@ describe('API - paginación y búsqueda en el servidor', () => {
     });
 
     it('al editar, los términos se actualizan solos', async () => {
-        const nuevo = (await request(app).post('/clientes').send({
+        const nuevo = (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Ana', apellido: 'Provisoria', dni: '36000009', mail: 'ana@mail.com', telefono: '3415557009', direccion: 'Calle 1',
         })).body.data.id;
         expect((await request(app).patch(`/clientes/${nuevo}`).set(auth(tokenAdmin)).send({ apellido: 'Definitiva' })).status).toBe(200);
@@ -1119,7 +1182,7 @@ describe('API - resumen de ventas para el panel', () => {
         const vendedor = (await request(app).post('/vendedores').set(auth(tokenAdmin)).send({
             nombre: 'Rita', apellido: 'Resumen', mail: 'rita@mail.com', dni: '37000001', telefono: '3415558001',
         })).body.data.id;
-        const clienteId = (await request(app).post('/clientes').send({
+        const clienteId = (await request(app).post('/clientes').set(auth(tokenAdmin)).send({
             nombre: 'Ciro', apellido: 'Resumen', dni: '37000002', mail: 'ciro@mail.com', telefono: '3415558002', direccion: 'Calle 5',
         })).body.data.id;
         await request(app).post('/usuarios').set(auth(tokenAdmin)).send({ usuario: 'rita', contraseña: 'rita1234', rol: 'vendedor', vendedorId: vendedor });

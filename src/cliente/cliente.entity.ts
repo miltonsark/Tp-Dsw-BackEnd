@@ -1,4 +1,4 @@
-import { BeforeCreate, BeforeUpdate, Entity, Index, ManyToOne, OptionalProps, PrimaryKey, Property } from '@mikro-orm/core';
+import { BeforeCreate, BeforeUpdate, Entity, Index, ManyToOne, OptionalProps, PrimaryKey, Property, Unique } from '@mikro-orm/core';
 import { ObjectId } from 'mongodb';
 import { terminosDe } from '../shared/utils/terminos.js';
 import { Localidad } from '../localidad/localidad.entity.js';
@@ -17,7 +17,9 @@ export class Cliente {
     @Property({ type: 'string' })
     apellido!: string;
 
+    // Un DNI, un cliente: el índice único evita duplicados aunque dos altas lleguen a la vez
     @Property({ type: 'string' })
+    @Unique()
     dni!: string;
 
     @Property({ type: 'string' })

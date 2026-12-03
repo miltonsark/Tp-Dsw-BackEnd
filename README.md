@@ -325,7 +325,7 @@ Módulos: Vendedores, Servicios, Localidades, Operarios
 
 ## Roles y Permisos
 
-Todas las rutas (salvo el login y el alta de cliente) requieren el header `Authorization: Bearer <token>`.
+Todas las rutas (salvo el login) requieren el header `Authorization: Bearer <token>`.
 "Propio" significa que ese rol solo accede a su propio registro; si pide otro, la API responde 403.
 
 | Recurso | admin | vendedor | operario | cliente |
