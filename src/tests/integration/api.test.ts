@@ -378,6 +378,66 @@ describe('API - alta de clientes protegida y DNI único', () => {
     });
 });
 
+describe('API - imágenes validadas por su contenido', () => {
+    // PNG real de 1x1 píxel
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+    const html = Buffer.from('<html><body><script>alert(document.cookie)</script></body></html>');
+    const archivosGuardados: string[] = [];
+    let tokenBlob: string | undefined;
+
+    const subir = (nombre: string, contenido: Buffer, contentType: string, archivo = 'foto.png') =>
+        request(app).post('/productos').set(auth(tokenAdmin))
+            .field('nombre', nombre).field('descripcion', 'Con imagen').field('importe_compra', '1').field('importe_venta', '2').field('stock', '1')
+            .attach('imagen', contenido, { filename: archivo, contentType });
+
+    beforeAll(() => {
+        // Los tests guardan en disco (public/uploads): nunca en el Blob real
+        tokenBlob = process.env.BLOB_READ_WRITE_TOKEN;
+        delete process.env.BLOB_READ_WRITE_TOKEN;
+    });
+
+    afterAll(async () => {
+        if (tokenBlob !== undefined) process.env.BLOB_READ_WRITE_TOKEN = tokenBlob;
+        const fs = await import('fs');
+        for (const url of archivosGuardados) fs.rmSync(`public${url}`, { force: true });
+    });
+
+    it('un HTML declarado como image/png se rechaza (400) y no se crea el producto', async () => {
+        const res = await subir('Falso HTML', html, 'image/png', 'aviso.html');
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe('Solo se permiten imágenes JPEG, PNG o WebP');
+
+        const lista = await request(app).get('/productos?busqueda=Falso').set(auth(tokenAdmin));
+        expect(lista.body.data).toEqual([]);
+    });
+
+    it('un GIF ya no se acepta', async () => {
+        const res = await subir('Un gif', Buffer.from('GIF89a..........'), 'image/gif', 'animada.gif');
+        expect(res.status).toBe(400);
+    });
+
+    it('un PNG real se guarda (201) con extensión .png y se sirve con nosniff', async () => {
+        const res = await subir('Con foto', png, 'image/png');
+        expect(res.status).toBe(201);
+        const url = res.body.data.imagenUrl as string;
+        expect(url).toMatch(/^\/uploads\/\d+-foto\.png$/);
+        archivosGuardados.push(url);
+
+        const archivo = await request(app).get(url);
+        expect(archivo.status).toBe(200);
+        expect(archivo.headers['x-content-type-options']).toBe('nosniff');
+        expect(archivo.headers['content-type']).toContain('image/png');
+    });
+
+    it('la extensión sale del contenido, no del nombre que manda el cliente', async () => {
+        const res = await subir('Nombre engañoso', png, 'image/png', 'trampa.html');
+        expect(res.status).toBe(201);
+        const url = res.body.data.imagenUrl as string;
+        archivosGuardados.push(url);
+        expect(url).toMatch(/-trampa\.png$/);
+    });
+});
+
 describe('API - CUU Concretar Venta', () => {
     const ids: Record<string, string> = {};
     let tokenVendedor = '';

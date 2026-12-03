@@ -50,7 +50,7 @@ cp .env.example .env
 | `JWT_EXPIRES_IN` | Duración del token (ej. `1h`) |
 | `LOGIN_LIMITE_POR_IP` | Opcional. Logins fallidos permitidos por IP cada 15 minutos (por defecto `20`) |
 | `FRONTEND_URL` | URL del frontend habilitada en CORS (ej. `http://localhost:4200`). En producción: la URL exacta del front desplegado, con `https://` y sin barra final. Admite varias separadas por coma. También se usa para el enlace "Ver mi pedido" de los mails |
-| `BLOB_READ_WRITE_TOKEN` | Solo en Vercel (la agrega Vercel al conectar un Blob store). Con ella, las imágenes se guardan en Vercel Blob; sin ella, en `public/uploads` |
+| `BLOB_READ_WRITE_TOKEN` | Solo en Vercel (la agrega Vercel al conectar un Blob store). Con ella, las imágenes se guardan en Vercel Blob; sin ella, en `public/uploads`. Las imágenes (JPEG, PNG o WebP, hasta 5 MB) se verifican por su contenido y no por el tipo que declara el archivo; la extensión guardada sale del formato real |
 | `DNS_SERVERS` | Opcional. DNS para resolver la URL `mongodb+srv` de Atlas. Por defecto en desarrollo se usan `8.8.8.8,1.1.1.1` (evita `querySrv ECONNREFUSED` en algunas redes); `sistema` usa los DNS de la red. En Vercel no hace falta |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Opcionales. Servidor de correo para avisar al cliente por mail (ver [Avisos por mail](#avisos-por-mail)). Si faltan, la app funciona igual y no manda mails |
 
