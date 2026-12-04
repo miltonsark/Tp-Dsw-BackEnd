@@ -7,5 +7,7 @@ dist/
 *.log
 coverage/
 
-# Imágenes que se suben en desarrollo (en producción van a Vercel Blob)
-public/uploads/
+# Imágenes que se suben en desarrollo (en producción van a Vercel Blob).
+# El .gitkeep se queda: Vercel necesita la carpeta public (outputDirectory en vercel.json)
+public/uploads/*
+!public/uploads/.gitkeep
