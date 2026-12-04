@@ -88,15 +88,15 @@ Usuarios de prueba que crea `--demo`:
 | `npm test` | Corre todos los tests (unitarios + integración) |
 | `npm run test:unit` | Solo tests unitarios (no necesitan base de datos) |
 | `npm run test:integration` | Solo el test de integración (levanta una base MongoDB en memoria) |
-| `npm run e2e:server` | API de prueba para los tests end-to-end del front: base MongoDB en memoria con datos fijos (`cliente` / `cliente123`) en el puerto 3000. No usa el `.env` ni toca la base real |
+| `npm run e2e:server` | API de prueba para los tests end-to-end del front: base MongoDB en memoria con usuarios fijos (`admin` / `admin123`, `cliente` / `cliente123` y `operario` / `operario123`) en el puerto 3000. No usa el `.env` ni toca la base real |
 | `npm run test:watch` | Tests en modo watch |
 | `npm run test:ui` | Interfaz visual de Vitest |
 | `npm run seed` | Crea el usuario admin (`-- --demo` para datos de ejemplo) |
 
 ### Tests
 
-- **Unitarios** (`src/tests/unit`): lógica de ventas, validaciones Zod, login y control de roles. Usan repositorios en memoria.
-- **Integración** (`src/tests/integration`): levanta la API completa con [supertest](https://github.com/ladjs/supertest) contra una base MongoDB de prueba (`crm_test`) y recorre el flujo login → alta de datos → venta → detalle, el CUU Concretar Venta (stock, estados, permisos y concurrencia), el CUU Realizar facturación (comprobante, numeración, doble facturación simultánea y permisos) y el filtro por rango de fechas. Por defecto usa `mongodb-memory-server`, que **descarga MongoDB la primera vez** (puede tardar un par de minutos). Para usar otro servidor de prueba: `TEST_MONGO_URI=mongodb://... npm run test:integration`. Nunca usa la base real.
+- **Unitarios** (`src/tests/unit`, 159 tests): reglas de venta y de concretar, facturación, solicitudes de servicio, ABM de usuarios, login y control de roles, validaciones Zod, paginación, verificación de imágenes, CORS y avisos por mail. Usan repositorios en memoria y no necesitan base de datos.
+- **Integración** (`src/tests/integration`, 92 tests): levanta la API completa con [supertest](https://github.com/ladjs/supertest) contra una base MongoDB de prueba (`crm_test`) y recorre el flujo login → alta de datos → venta → detalle, el CUU Concretar Venta (stock, estados, permisos y concurrencia), el CUU Realizar facturación (comprobante, numeración, doble facturación simultánea y permisos) y el filtro por rango de fechas, la protección del login (bloqueo y límite por IP), la sesión (`/usuarios/me`) y el resumen del panel. Por defecto usa `mongodb-memory-server`, que **descarga MongoDB la primera vez** (puede tardar un par de minutos). Para usar otro servidor de prueba: `TEST_MONGO_URI=mongodb://... npm run test:integration`. Nunca usa la base real.
 
 ---
 
@@ -104,27 +104,28 @@ Usuarios de prueba que crea `--demo`:
 
 ```
 src/
-├── app.ts                    # Arma la app Express (middlewares + rutas)
-├── server.ts                 # Conecta a la base y levanta el servidor
-├── cliente/                  # Módulo de Clientes (CRUD + Login)
-├── vendedor/                # Módulo de Vendedores
-├── producto/                # Módulo de Productos
-├── servicio/                # Módulo de Servicios
-├── localidad/               # Módulo de Localidades
-├── operario/                # Módulo de Operarios
-├── venta/                   # Módulo de Ventas
-├── factura/                 # Facturación de ventas concretadas
-├── middleware/
-│   └── roleAuth.middleware.ts # Autenticación y Control de Roles
-├── validators/
-│   └── cliente.validator.ts  # Validación con Zod
+├── app.ts                       # Arma la app Express (middlewares + rutas)
+├── server.ts                    # Conecta a la base y levanta el servidor
+├── cliente/, Vendedor/, operario/, producto/, servicio/, localidad/
+│                                # ABM: entidad, repositorio, servicio, controlador y rutas
+├── usuario/                     # Login, ABM de usuarios, sesión (/me), intentos de login
+├── venta/                       # Ventas: concretar, cancelar, facturar, resumen y avisos por mail
+├── factura/                     # Facturación de ventas concretadas (IVA y numeración)
+├── solicitud-servicio/          # Solicitar Servicio (aceptar, finalizar, cancelar)
+├── middleware/                  # Token y roles (roleAuth), errores, validación, subida de imágenes,
+│                                # límite de login, async-handler
+├── validators/                  # Esquemas Zod por entidad
 ├── shared/
-│   ├── repository.ts        # Interfaz genérica para repositorios
-│   └── db/conn.ts          # Conexión a MongoDB
+│   ├── repository.ts, base.repository.ts  # Interfaz genérica y base común de repositorios
+│   ├── config.ts, cors.ts, errors.ts      # Configuración, CORS y errores de negocio
+│   ├── db/                      # Conexión, lista de entidades e índices
+│   ├── mail/                    # Envío de mails (Nodemailer)
+│   └── utils/                   # Paginación, fechas (día argentino), ids, términos de búsqueda, imágenes
+├── types/                       # Tipos de Express (req.user)
 └── tests/
-    ├── cliente.test.ts
-    ├── integration.test.ts
-    └── validation.test.ts
+    ├── unit/                    # Tests unitarios (repositorios en memoria)
+    └── integration/             # api.test.ts: la API completa con Supertest
+scripts/                         # seed.ts, e2e-server.ts, migrar-items-venta.ts
 ```
 
 ---
@@ -193,7 +194,7 @@ GET /clientes?pagina=2&porPagina=10&busqueda=juan perez
 
 ### Clientes
 
-- `POST /clientes` - Registrar nuevo cliente (público)
+- `POST /clientes` - Registrar un cliente (admin o vendedor). El DNI es único: uno repetido responde `409`
 - `GET /clientes` - Listar clientes (con filtros opcionales)
 - `GET /clientes/:id` - Obtener detalles de cliente
 - `PUT /clientes/:id` - Actualizar cliente
@@ -237,7 +238,7 @@ Las facturas **no se crean, editan ni borran** por estos endpoints: se emiten co
 
 Reglas: un admin no puede desactivarse ni eliminarse a sí mismo, ni cambiar de rol. Cuando se elimina un cliente, vendedor u operario, su usuario queda desactivado y sin vínculo, así que después se puede eliminar. Un perfil solo puede tener un usuario (409 si ya tiene).
 
-Un token ya emitido sigue valiendo hasta que vence, aunque se desactive al usuario (el bloqueo se aplica al iniciar sesión).
+Si se desactiva al usuario, su token deja de servir en el momento: cada pedido vuelve a controlar la cuenta en la base (ver [Autenticación](#autenticación)).
 
 ### Solicitudes de servicio
 
@@ -349,7 +350,7 @@ Cuando un cliente crea una venta, la API la registra siempre a su nombre, en est
 
 La API corre en Vercel como función serverless: `api/index.js` usa el código compilado por `npm run build` (`dist/`) y abre la conexión a MongoDB una sola vez por instancia. `vercel.json` manda todas las rutas a esa función y sirve `public/` como archivos estáticos.
 
-1. **Base de datos:** cluster de MongoDB Atlas con un usuario de lectura/escritura y `0.0.0.0/0` en *Network Access* (Vercel no tiene IP fija). Cargar datos con `npm run seed -- --demo` apuntando el `.env` a esa base: además de los datos, el seed crea los índices únicos (y borra los de versiones anteriores, así que conviene volver a correrlo después de actualizar).
+1. **Base de datos:** cluster de MongoDB Atlas con un usuario de lectura/escritura y `0.0.0.0/0` en *Network Access* (Vercel no tiene IP fija). Cargar datos con `npm run seed -- --demo` apuntando el `.env` a esa base: además de los datos, el seed deja los índices al día: crea los únicos (por ejemplo el DNI del cliente) y el de borrado automático de `intentos_login`, borra los de versiones anteriores y completa `terminos` en los registros ya cargados, así que conviene volver a correrlo después de actualizar.
 2. **Proyecto en Vercel:** importar el repo, Framework Preset *Other*, Root Directory `./`. El build (`npm run build`) y la salida los define `vercel.json`.
 3. **Variables de entorno** del proyecto:
 
@@ -359,6 +360,7 @@ La API corre en Vercel como función serverless: `api/index.js` usa el código c
 | `MONGO_DB_NAME` | `crm` |
 | `JWT_SECRET` | Clave larga y aleatoria, distinta de la de desarrollo |
 | `JWT_EXPIRES_IN` | Ej. `8h` |
+| `LOGIN_LIMITE_POR_IP` | Opcional (por defecto `20`) |
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | URL del front desplegado, sin barra final (ej. `https://pauny-crm.vercel.app`) |
 | `SMTP_*`, `MAIL_FROM` | Los de [Avisos por mail](#avisos-por-mail) |
@@ -408,7 +410,9 @@ Si hay errores, verificar output del test
 - **bcryptjs** - Hashing seguro
 - **Zod** - Validación de esquemas
 - **Nodemailer** - Envío de mails por SMTP
-- **Vitest** - Testing
+- **Multer + Vercel Blob** - Subida y almacenamiento de imágenes
+- **express-rate-limit** - Límite de logins fallidos por IP
+- **Vitest + Supertest + mongodb-memory-server** - Tests unitarios y de integración
 - **CORS** - Control de acceso
 
 ---
