@@ -6,3 +6,6 @@ dist/
 .DS_Store
 *.log
 coverage/
+
+# Imágenes que se suben en desarrollo (en producción van a Vercel Blob)
+public/uploads/
